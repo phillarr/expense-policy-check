@@ -1,0 +1,244 @@
+{
+    "name": "Expense Policy Check",
+    "flow": [
+        {
+            "id": 1,
+            "module": "google-email:triggerWatchNewEmails",
+            "version": 4,
+            "parameters": {
+                "from": "sender@example.com",
+                "limit": 5,
+                "folder": "INBOX",
+                "format": "full",
+                "criteria": "is:unread",
+                "labelIds": "",
+                "markSeen": true,
+                "filterType": "simpleSearch",
+                "hasAttachment": true
+            },
+            "metadata": {
+                "designer": {
+                    "x": 0,
+                    "y": 300,
+                    "name": "New expense email"
+                }
+            }
+        },
+        {
+            "id": 2,
+            "module": "google-email:listEmailAttachments",
+            "version": 4,
+            "parameters": {},
+            "mapper": {
+                "include": [
+                    "attachment"
+                ],
+                "messageId": "{{1.id}}",
+                "returnAttachmentData": true
+            },
+            "metadata": {
+                "designer": {
+                    "x": 300,
+                    "y": 300,
+                    "name": "Get the receipt"
+                }
+            }
+        },
+        {
+            "id": 9,
+            "module": "google-drive:uploadAFile",
+            "version": 4,
+            "parameters": {},
+            "filter": {
+                "name": "Image or PDF",
+                "conditions": [
+                    [
+                        {
+                            "a": "{{2.mimeType}}",
+                            "b": "image/",
+                            "o": "text:startwith"
+                        }
+                    ],
+                    [
+                        {
+                            "a": "{{2.mimeType}}",
+                            "b": "application/pdf",
+                            "o": "text:equal"
+                        }
+                    ]
+                ]
+            },
+            "mapper": {
+                "data": "{{2.data}}",
+                "select": "value",
+                "convert": true,
+                "filename": "{{2.filename}}",
+                "folderId": "",
+                "targetType": "application/vnd.google-apps.document",
+                "destination": "drive"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 600,
+                    "y": 300,
+                    "name": "Turn the photo into text"
+                }
+            }
+        },
+        {
+            "id": 10,
+            "module": "google-docs:getADocument",
+            "version": 1,
+            "parameters": {},
+            "mapper": {
+                "filter": "image",
+                "select": "map",
+                "document": "{{9.id}}",
+                "includeTabsContent": false
+            },
+            "metadata": {
+                "designer": {
+                    "x": 900,
+                    "y": 300,
+                    "name": "Read the receipt text"
+                }
+            }
+        },
+        {
+            "id": 4,
+            "module": "anthropic-claude:simpleTextPrompt",
+            "version": 1,
+            "mapper": {
+                "model": "claude-haiku-5-5",
+                "max_tokens": 1000,
+                "textPrompt": "[Write your own instructions and policy here. The rules and the JSON fields are described in the README.]\n\n--- RECEIPT TEXT ---\n{{10.text}}\n\n--- EMAIL ---\nRECEIVED DATE: {{formatDate(1.internalDate; \"YYYY-MM-DD\"; \"Europe/Paris\")}}\nFROM NAME: {{1.fromName}}\nSUBJECT: {{1.subject}}\nBODY:\n{{1.fullTextBody}}"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 1200,
+                    "y": 300,
+                    "name": "AI checks the policy"
+                }
+            }
+        },
+        {
+            "id": 5,
+            "module": "json:ParseJSON",
+            "version": 1,
+            "mapper": {
+                "json": "{{4.result}}"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 1500,
+                    "y": 300,
+                    "name": "Policy result"
+                }
+            }
+        },
+        {
+            "id": 6,
+            "module": "builtin:BasicRouter",
+            "version": 1,
+            "routes": [
+                {
+                    "flow": [
+                        {
+                            "id": 7,
+                            "module": "google-email:replyToAnEmail",
+                            "version": 4,
+                            "parameters": {},
+                            "filter": {
+                                "name": "Compliant",
+                                "conditions": [
+                                    [
+                                        {
+                                            "a": "{{5.status}}",
+                                            "b": "compliant",
+                                            "o": "text:equal"
+                                        }
+                                    ]
+                                ]
+                            },
+                            "mapper": {
+                                "content": "Hi {{5.employee_first_name}},<br><br>Thanks, I received your receipt ({{formatNumber(5.total; 2; \".\"; \",\")}} {{5.currency}}).<br>{{5.summary}}<br><br>Best,",
+                                "bodyType": "rawHtml",
+                                "threadId": "{{1.threadId}}",
+                                "replyMode": "sender"
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 2100,
+                                    "y": 150,
+                                    "name": "Confirm by email"
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "flow": [
+                        {
+                            "id": 8,
+                            "module": "google-email:createADraft",
+                            "version": 4,
+                            "parameters": {},
+                            "filter": {
+                                "name": "Not compliant or unclear",
+                                "conditions": [
+                                    [
+                                        {
+                                            "a": "{{5.status}}",
+                                            "b": "compliant",
+                                            "o": "text:notequal"
+                                        }
+                                    ]
+                                ]
+                            },
+                            "mapper": {
+                                "to": [
+                                    "{{1.fromEmail}}"
+                                ],
+                                "content": "Hi {{5.employee_first_name}},<br><br>Thanks, I received your receipt.<br>{{5.summary}}<br><br>Best,",
+                                "subject": "Re: {{1.subject}}",
+                                "bodyType": "rawHtml",
+                                "threadId": "{{1.threadId}}"
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 2100,
+                                    "y": 450,
+                                    "name": "Draft the issue for review"
+                                }
+                            }
+                        }
+                    ]
+                }
+            ],
+            "metadata": {
+                "designer": {
+                    "x": 1800,
+                    "y": 300
+                }
+            }
+        }
+    ],
+    "metadata": {
+        "instant": false,
+        "version": 1,
+        "scenario": {
+            "roundtrips": 1,
+            "maxErrors": 3,
+            "autoCommit": true,
+            "sequential": false,
+            "slots": null,
+            "confidential": false,
+            "dataloss": false,
+            "dlq": false
+        },
+        "designer": {
+            "orphans": []
+        },
+        "notes": []
+    }
+}
