@@ -2,7 +2,9 @@
 
 Reads a receipt sent by email, checks it against your expense policy, and answers. A compliant expense is confirmed by email. Anything else becomes a draft for you to review.
 
-<!-- VIDEO -->
+[![Watch the video](https://img.shields.io/badge/YouTube-Watch%20the%20walkthrough-red?logo=youtube)](https://www.youtube.com/watch?v=5t5NDqCZjVQ)
+
+[![Watch the video on YouTube](thumbnail.jpg)](https://www.youtube.com/watch?v=5t5NDqCZjVQ)
 
 Example. The email comes with a photo of a dinner receipt, total 42.50 EUR:
 
